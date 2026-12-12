@@ -1,34 +1,78 @@
-/* Vulkanizer Tire Time — service worker, NETWORK-FIRST:
-   uvek prvo mreza (najnovija verzija), kes samo kad nema interneta. */
-const CACHE = 'tire-time-v10';
+/* Vulkanizer Tire Time — service worker v11 (Zoran 12.12.): SAČUVANA KOPIJA PRVO (gotova aplikacija; uzor Zakazivanje v107).
+   - Otvaranje sa ikone: odmah sačuvana kopija (bez čekanja mreže), a nova verzija se u pozadini preuzme
+     i vidi se od SLEDEĆEG otvaranja.
+   - Link sa ?v=N (posle objave): uvek prvo mreža → odmah najnovija verzija (i ona postaje sačuvana kopija).
+   - Nema sačuvane kopije → mreža; nema mreže → sačuvana kopija.
+   - Samo adrese table (scope); ostale aplikacije na istom domenu i CDN idu direktno.
+   Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
+const CACHE_NAME = 'tire-time-v11';
+const FILES_TO_CACHE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-512-maskable.png',
+  './apple-touch-icon.png'
+];
+const STRANA = './index.html';   // jedna sačuvana kopija table, bez obzira na adresu kojom je otvorena
 
-self.addEventListener('install', (e) => { self.skipWaiting(); });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(FILES_TO_CACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      .catch(() => {})
+  );
+  self.skipWaiting();
 });
 
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;      // CDN i ostalo — bez mesanja
-  e.respondWith((async () => {
-    try {
-      const res = await fetch(req);
-      if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    } catch (err) {
-      const hit = await caches.match(req, { ignoreSearch: true });
-      if (hit) return hit;
-      throw err;
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+/* sa mreže (mimo HTTP keša); dobar odgovor se čuva pod ključem `kljuc` */
+function saMreze(req, kljuc) {
+  return fetch(req, { cache: 'no-store' }).then((resp) => {
+    if (resp && resp.ok) {
+      const copy = resp.clone();
+      return caches.open(CACHE_NAME).then((cache) => cache.put(kljuc, copy)).catch(() => {}).then(() => resp);
     }
-  })());
+    return resp;
+  });
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  if (!req.url.startsWith(self.registration.scope)) return;   // druge aplikacije na domenu, CDN — bez service workera
+  const url = new URL(req.url);
+
+  if (req.mode === 'navigate') {
+    if (url.searchParams.has('v')) {
+      // link posle objave: mreža prvo
+      event.respondWith(saMreze(req, STRANA).catch(() => caches.match(STRANA).then((c) => c || Response.error())));
+      return;
+    }
+    // ikona: sačuvana kopija odmah, osvežavanje u pozadini
+    event.respondWith(
+      caches.match(STRANA).then((cached) => {
+        if (cached) {
+          event.waitUntil(saMreze(new Request(STRANA), STRANA).catch(() => {}));
+          return cached;
+        }
+        return saMreze(req, STRANA);
+      })
+    );
+    return;
+  }
+
+  // ostali fajlovi table (ikonice, manifest): sačuvana kopija, inače mreža
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((cached) => cached || saMreze(req, req))
+  );
 });
