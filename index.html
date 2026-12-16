@@ -212,7 +212,37 @@
     font: inherit;
     width: 100%;
     cursor: pointer;
+    text-align: left;
   }
+
+  /* v13: raspored pločica (strelice ↑ ↓) */
+  .raspored-link{
+    display: block; margin: 28px auto 0; padding: 10px 14px;
+    background: none; border: none; color: var(--text-dim); font: inherit; font-size: 15px; cursor: pointer;
+  }
+  .raspored-hint{ display: none; }
+  body.raspored .raspored-hint{
+    width: 100%; max-width: 420px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: -28px 0 18px; padding: 12px 14px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--panel-border); color: var(--text-dim); font-size: 15px;
+  }
+  .raspored-hint b{ color: var(--text); font-weight: 600; }
+  .gotovo{
+    background: var(--amber); color: #121212; border: none; border-radius: 10px;
+    font: inherit; font-weight: 700; font-size: 16px; padding: 10px 18px; cursor: pointer;
+  }
+  body.raspored .raspored-link{ display: none; }
+  .mv{ display: none; }
+  body.raspored .tile{ padding: 14px 14px 14px 20px; }
+  body.raspored .tile:active{ transform: none; }
+  body.raspored .tile-body{ flex: 1; min-width: 0; }
+  body.raspored .tile-arrow{ display: none; }
+  body.raspored .mv{ display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; margin-left: auto; position: relative; z-index: 1; }
+  .mv span{
+    width: 44px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; background: rgba(217,164,65,0.14); border: 1px solid rgba(217,164,65,0.4); color: var(--amber-light);
+  }
+  .mv span.off{ opacity: 0.25; }
 
   .qr-overlay{
     position: fixed;
@@ -337,9 +367,14 @@
   <h1>Vulkanizer <span>Tire Time</span></h1>
 </header>
 
+<div class="raspored-hint" id="rasporedHint">
+  <span><b>Raspored</b><br>Pomeri pločice strelicama</span>
+  <button type="button" class="gotovo" id="rasporedGotovo">Gotovo</button>
+</div>
+
 <main>
 
-  <a class="tile" data-app href="https://zoki02122.github.io/stanje-guma/">
+  <a class="tile" data-app data-id="stanje" href="https://zoki02122.github.io/stanje-guma/">
     <div class="tile-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9"/>
@@ -358,7 +393,7 @@
     </div>
   </a>
 
-  <a class="tile" data-app href="https://zoki02122.github.io/cenovnik-usluga/">
+  <a class="tile" data-app data-id="cenovnik" href="https://zoki02122.github.io/cenovnik-usluga/">
     <div class="tile-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 4h11l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>
@@ -377,7 +412,7 @@
     </div>
   </a>
 
-  <a class="tile" data-app href="https://zakazivanje-guma.github.io/zakazivanje-guma/">
+  <a class="tile" data-app data-id="zakazivanje" href="https://zakazivanje-guma.github.io/zakazivanje-guma/">
     <div class="tile-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="5" width="18" height="16" rx="2"/>
@@ -396,7 +431,7 @@
     </div>
   </a>
 
-  <button type="button" class="tile" id="qrTile" onclick="handleQrTileClick()">
+  <button type="button" class="tile" data-id="qr" id="qrTile" onclick="handleQrTileClick()">
     <div class="tile-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="7" height="7"/>
@@ -418,7 +453,9 @@
 
 </main>
 
-<footer>v12</footer>
+<button type="button" class="raspored-link" id="rasporedBtn">⇅&nbsp; Promeni raspored</button>
+
+<footer>v13</footer>
 
 <input type="file" id="qrFileInput" accept="image/*" style="display:none;">
 
@@ -513,6 +550,7 @@
   }
 
   window.addEventListener('popstate', function(){
+    if(rasporedPopstate()) return;   // v13: raspored pločica
     if(qrOverlay.style.display === 'flex'){
       qrOverlay.style.display = 'none';
       setQrActions(false);
@@ -631,6 +669,70 @@ document.querySelectorAll('a.tile[data-app]').forEach(a => {
       + ';S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
   });
 });
+
+/* v13: raspored pločica — redosled po data-id u localStorage; nove pločice idu na kraj.
+   U rasporedu pločice se ne otvaraju (hvatanje klika na <main> pre pločice); „Nazad“ = izlaz iz rasporeda. */
+var ORDER_KEY = 'vtt_tile_order_v1';
+var tilesMain = document.querySelector('main');
+var rasporedZatvaranje = false;
+function tileList(){ return Array.prototype.slice.call(tilesMain.querySelectorAll(':scope > .tile')); }
+function saveOrder(){
+  try{ localStorage.setItem(ORDER_KEY, JSON.stringify(tileList().map(function(t){ return t.dataset.id; }))); }catch(err){}
+}
+function applyOrder(){
+  var order = null;
+  try{ order = JSON.parse(localStorage.getItem(ORDER_KEY)); }catch(err){}
+  if(!Array.isArray(order)) return;
+  var tiles = tileList();
+  var rank = function(t){ var i = order.indexOf(t.dataset.id); return i < 0 ? order.length + tiles.indexOf(t) : i; };
+  tiles.slice().sort(function(a, b){ return rank(a) - rank(b); }).forEach(function(t){ tilesMain.appendChild(t); });
+}
+function refreshArrows(){
+  var tiles = tileList();
+  tiles.forEach(function(t, i){
+    var mv = t.querySelector('.mv');
+    if(!mv){
+      mv = document.createElement('span'); mv.className = 'mv';
+      mv.innerHTML = '<span data-dir="-1" aria-label="Pomeri gore">↑</span><span data-dir="1" aria-label="Pomeri dole">↓</span>';
+      t.appendChild(mv);
+    }
+    mv.children[0].classList.toggle('off', i === 0);
+    mv.children[1].classList.toggle('off', i === tiles.length - 1);
+  });
+}
+function openRaspored(){
+  refreshArrows();
+  document.body.classList.add('raspored');
+  history.pushState({ raspored: true }, '');
+  window.scrollTo(0, 0);
+}
+function closeRaspored(){
+  if(!document.body.classList.contains('raspored')) return;
+  document.body.classList.remove('raspored');
+  saveOrder();
+  if(history.state && history.state.raspored){ rasporedZatvaranje = true; history.back(); }
+}
+tilesMain.addEventListener('click', function(e){
+  if(!document.body.classList.contains('raspored')) return;
+  e.preventDefault(); e.stopPropagation();
+  var arrow = e.target.closest('.mv span[data-dir]');
+  if(!arrow || arrow.classList.contains('off')) return;
+  var tile = arrow.closest('.tile');
+  var tiles = tileList();
+  var i = tiles.indexOf(tile), j = i + Number(arrow.dataset.dir);
+  if(j < 0 || j >= tiles.length) return;
+  if(j < i) tilesMain.insertBefore(tile, tiles[j]); else tilesMain.insertBefore(tiles[j], tile);
+  saveOrder(); refreshArrows();
+}, true);
+/* „Nazad“ u rasporedu: obrađuje se na početku glavnog popstate rukovaoca (rasporedPopstate) */
+function rasporedPopstate(){
+  if(rasporedZatvaranje){ rasporedZatvaranje = false; return true; }
+  if(document.body.classList.contains('raspored')){ document.body.classList.remove('raspored'); saveOrder(); return true; }
+  return false;
+}
+document.getElementById('rasporedBtn').addEventListener('click', openRaspored);
+document.getElementById('rasporedGotovo').addEventListener('click', closeRaspored);
+applyOrder();
 
 /* network-first service worker (uvek najnovija verzija, kes samo bez interneta) */
 if ('serviceWorker' in navigator) {
