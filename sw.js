@@ -1,4 +1,4 @@
-/* Vulkanizer Tire Time — service worker v13 (Zoran 12.12.): SAČUVANA KOPIJA PRVO (gotova aplikacija; uzor Zakazivanje v107).
+/* Vulkanizer Tire Time — service worker v14 (Zoran 12.12.): SAČUVANA KOPIJA PRVO (gotova aplikacija; uzor Zakazivanje v107).
    - Otvaranje sa ikone: odmah sačuvana kopija (bez čekanja mreže), a nova verzija se u pozadini preuzme
      i vidi se od SLEDEĆEG otvaranja.
    - Link sa ?v=N (posle objave): uvek prvo mreža → odmah najnovija verzija (i ona postaje sačuvana kopija).
@@ -7,7 +7,7 @@
    - Deljen domen (zoki02122.github.io: Stanje guma, Cenovnik…): `activate` briše SAMO svoje stare keševe (prefiks `tire-time-`).
    Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
 const CACHE_PREFIX = 'tire-time-';
-const CACHE_NAME = CACHE_PREFIX + 'v13';
+const CACHE_NAME = CACHE_PREFIX + 'v14';
 const FILES_TO_CACHE = [
   './',
   './index.html',

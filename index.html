@@ -455,7 +455,7 @@
 
 <button type="button" class="raspored-link" id="rasporedBtn">⇅&nbsp; Promeni raspored</button>
 
-<footer>v13</footer>
+<footer>v14</footer>
 
 <input type="file" id="qrFileInput" accept="image/*" style="display:none;">
 
@@ -545,11 +545,14 @@
     setQrActions(false);
     qrOverlay.style.display = 'none';
     if(wasOpen && history.state && history.state.qrOverlay){
+      qrZatvaranje = true;   // v14: ovaj history.back() samo uklanja korak QR prozora — bez izlaznog prozora
       history.back();
     }
   }
 
+  var qrZatvaranje = false;
   window.addEventListener('popstate', function(){
+    if(qrZatvaranje){ qrZatvaranje = false; return; }   // v14: zatvaranje QR prozora na ✕ / Ukloni
     if(rasporedPopstate()) return;   // v13: raspored pločica
     if(qrOverlay.style.display === 'flex'){
       qrOverlay.style.display = 'none';
